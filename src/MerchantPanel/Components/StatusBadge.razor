@@ -1,0 +1,14 @@
+<span class="status @Tone">@Display.Label(Status)</span>
+
+@code {
+    [Parameter, EditorRequired]
+    public PaymentStatus Status { get; set; }
+
+    private string Tone => Status switch
+    {
+        PaymentStatus.Approved => "good",
+        PaymentStatus.Declined or PaymentStatus.Failed => "bad",
+        PaymentStatus.Pending or PaymentStatus.RefundPending => "waiting",
+        _ => "neutral",
+    };
+}

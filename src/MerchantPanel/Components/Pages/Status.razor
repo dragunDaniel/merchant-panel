@@ -1,0 +1,20 @@
+@page "/status/{Code:int}"
+
+<PageTitle>@message.Title - Merchant panel</PageTitle>
+
+<h1>@message.Title</h1>
+<p>@message.Text</p>
+<a class="back" href="">Back to payments</a>
+
+@code {
+    private (string Title, string Text) message;
+
+    [Parameter]
+    public int Code { get; set; }
+
+    protected override void OnInitialized() => message = Code switch
+    {
+        404 => ("Not found", "This page or payment does not exist."),
+        _ => ("Something went wrong", "Try again in a moment."),
+    };
+}

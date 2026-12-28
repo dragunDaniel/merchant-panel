@@ -1,0 +1,139 @@
+@page "/"
+@attribute [Authorize]
+@inject PaymentsClient Client
+@inject NavigationManager Navigation
+
+<PageTitle>Payments - Merchant panel</PageTitle>
+
+<h1>Payments</h1>
+
+<form class="filters" method="get">
+    <label>
+        Status
+        <select name="status">
+            <option value="">All</option>
+            @foreach (var status in Enum.GetValues<PaymentStatus>())
+            {
+                <option value="@status" selected="@(status == filter.Status)">@Display.Label(status)</option>
+            }
+        </select>
+    </label>
+    <label>
+        From
+        <input type="date" name="from" value="@InputValue(filter.From)" />
+    </label>
+    <label>
+        To
+        <input type="date" name="to" value="@InputValue(filter.To)" />
+    </label>
+    <button>Apply filters</button>
+    @if (!filter.IsEmpty)
+    {
+        <a href="">Clear filters</a>
+    }
+</form>
+
+@if (list is null)
+{
+    <Unavailable />
+}
+else if (list.Total == 0)
+{
+    <p class="empty">
+        @(filter.IsEmpty
+            ? "There are no payments yet. They show up here as soon as the shop takes one."
+            : "No payments match these filters.")
+    </p>
+}
+else
+{
+    <p class="count">@list.Total.ToString("N0", CultureInfo.InvariantCulture) @(list.Total == 1 ? "payment" : "payments")</p>
+
+    <table>
+        <caption class="hidden">Payments, newest first</caption>
+        <thead>
+            <tr>
+                <th scope="col">Date</th>
+                <th scope="col">Status</th>
+                <th scope="col" class="wide">Charged by</th>
+                <th scope="col" class="wide">Payment ID</th>
+                <th scope="col" class="number">Amount</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var payment in list.Items)
+            {
+                <tr>
+                    <td><a href="payments/@payment.Id">@Display.Time(payment.CreatedAt)</a></td>
+                    <td><StatusBadge Status="payment.Status" /></td>
+                    <td class="wide">@(payment.ChargedBy ?? "-")</td>
+                    <td class="wide code">@payment.Id</td>
+                    <td class="number">@Display.Amount(payment)</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    @if (list.Pages > 1)
+    {
+        <nav class="pages" aria-label="Pages">
+            @if (list.Page > 1)
+            {
+                <a href="@PageUrl(list.Page - 1)">Newer</a>
+            }
+            <span>Page @list.Page of @list.Pages</span>
+            @if (list.Page < list.Pages)
+            {
+                <a href="@PageUrl(list.Page + 1)">Older</a>
+            }
+        </nav>
+    }
+}
+
+@code {
+    private PaymentFilter filter = new(null, null, null);
+    private PaymentPage? list;
+
+    [SupplyParameterFromQuery]
+    private string? Status { get; set; }
+
+    [SupplyParameterFromQuery]
+    private string? From { get; set; }
+
+    [SupplyParameterFromQuery]
+    private string? To { get; set; }
+
+    [SupplyParameterFromQuery]
+    private string? Page { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        // The address can hold any text. What is not a valid filter is ignored.
+        filter = new(ParseStatus(Status), ParseDay(From), ParseDay(To));
+        var number = int.TryParse(Page, out var parsed) && parsed is > 0 and <= 1_000_000 ? parsed : 1;
+        try
+        {
+            list = await Client.ListAsync(filter, number);
+            if (list.Page > list.Pages)
+            {
+                // The list got shorter since this address was saved.
+                Navigation.NavigateTo(PageUrl(list.Pages));
+            }
+        }
+        catch (PaymentsUnavailableException)
+        {
+            // The page shows it in the place of the list.
+        }
+    }
+
+    private string PageUrl(int number) => Navigation.GetUriWithQueryParameter("page", number);
+
+    private static PaymentStatus? ParseStatus(string? text) =>
+        Enum.TryParse<PaymentStatus>(text, out var status) && Enum.IsDefined(status) ? status : null;
+
+    private static DateOnly? ParseDay(string? text) =>
+        DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
+            && day < DateOnly.MaxValue ? day : null;
+
+    private static string? InputValue(DateOnly? day) => day?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+}

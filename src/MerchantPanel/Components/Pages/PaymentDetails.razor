@@ -1,0 +1,123 @@
+@page "/payments/{Id:guid}"
+@attribute [Authorize]
+@inject PaymentsClient Client
+@inject NavigationManager Navigation
+
+<PageTitle>Payment - Merchant panel</PageTitle>
+
+<a class="back" href="">Back to payments</a>
+
+@if (payment is not null)
+{
+    <h1>Payment of @Display.Amount(payment)</h1>
+
+    <dl>
+        <dt>Status</dt>
+        <dd><StatusBadge Status="payment.Status" /></dd>
+        <dt>Date</dt>
+        <dd>@Display.Time(payment.CreatedAt)</dd>
+        <dt>Payment ID</dt>
+        <dd class="code">@payment.Id</dd>
+        @if (payment.RefundId is not null)
+        {
+            <dt>Refund ID</dt>
+            <dd class="code">@payment.RefundId</dd>
+        }
+    </dl>
+}
+else if (problem is null)
+{
+    <Unavailable />
+}
+
+<AuthorizeView Roles="@Roles.Admin">
+    @* The form is always on the page. Without it, a click would get a blank error if the payment was
+       already refunded or the service just stopped answering. *@
+    <form class="refund" method="post" @formname="refund" @onsubmit="RefundAsync">
+        @if (problem is not null)
+        {
+            <p class="notice" role="alert">@problem</p>
+        }
+        @if (payment?.Status == PaymentStatus.Approved)
+        {
+            <details>
+                <summary>Refund this payment</summary>
+                <p>
+                    @Display.Amount(payment) goes back to the card that paid. This cannot be undone.
+                    It can take a few seconds.
+                </p>
+                <button class="danger">Refund @Display.Amount(payment)</button>
+            </details>
+        }
+        else if (payment?.Status == PaymentStatus.RefundPending)
+        {
+            <p>The processor has not confirmed this refund yet. You can ask again: the money goes back only once.</p>
+            <button>Ask again</button>
+        }
+    </form>
+</AuthorizeView>
+
+@if (payment is not null)
+{
+    <h2>Attempts</h2>
+    <table>
+        <thead>
+            <tr>
+                <th scope="col">Processor</th>
+                <th scope="col">Result</th>
+                <th scope="col">Details</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var attempt in payment.Attempts)
+            {
+                <tr>
+                    <td>@attempt.Processor</td>
+                    <td>@Display.Label(attempt.Status)</td>
+                    <td class="code">@(attempt.ChargeId ?? attempt.Detail)</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private Payment? payment;
+    private string? problem;
+
+    [Parameter]
+    public Guid Id { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            payment = await Client.FindAsync(Id);
+            if (payment is null)
+            {
+                Navigation.NotFound();
+            }
+        }
+        catch (PaymentsUnavailableException)
+        {
+            // The page shows it in the place of the payment.
+        }
+    }
+
+    private async Task RefundAsync()
+    {
+        try
+        {
+            problem = await Client.RefundAsync(Id);
+            if (problem is null)
+            {
+                // Loads the payment again to show the result, and makes it safe to refresh the page.
+                Navigation.NavigateTo($"payments/{Id}");
+            }
+        }
+        catch (PaymentsUnavailableException)
+        {
+            problem = "The payments service did not answer, so the refund may have started. Reload this page to see its status.";
+        }
+    }
+}

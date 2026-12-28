@@ -1,0 +1,13 @@
+@inherits LayoutComponentBase
+
+<header>
+    <a class="brand" href="">Merchant panel</a>
+    <AuthorizeView>
+        <span class="user"><span class="wide">Signed in as </span>@context.User.Identity!.Name</span>
+        <SignOut />
+    </AuthorizeView>
+</header>
+
+<main>
+    @Body
+</main>
