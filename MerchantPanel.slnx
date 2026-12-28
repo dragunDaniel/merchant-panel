@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MerchantPanel/MerchantPanel.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MerchantPanel.Tests/MerchantPanel.Tests.csproj" />
+  </Folder>
+</Solution>
